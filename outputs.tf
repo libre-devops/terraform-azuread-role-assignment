@@ -34,3 +34,8 @@ output "role_assignment_ids" {
   description = "Map of role assignment key to the directory role assignment id."
   value       = { for k, v in azuread_directory_role_assignment.this : k => v.id }
 }
+
+output "role_eligibility_ids" {
+  description = "Map of role eligibility key to the id of its PIM eligibility schedule request."
+  value       = { for k, v in azuread_directory_role_eligibility_schedule_request.this : k => v.id }
+}

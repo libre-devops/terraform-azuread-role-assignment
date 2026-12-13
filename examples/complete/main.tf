@@ -17,10 +17,13 @@ resource "azuread_group" "target" {
 module "role_assignment" {
   source = "../../"
 
-  # Activate a benign, read-only built-in role so it can be assigned.
+  # Activate two benign, read-only built-in roles: one to assign, one to make eligible.
   activated_directory_roles = {
     dir-readers = {
       display_name = "Directory Readers"
+    }
+    reports-reader = {
+      display_name = "Reports Reader"
     }
   }
 
@@ -57,6 +60,16 @@ module "role_assignment" {
     group-application-manager = {
       custom_role_key     = "app-manager"
       principal_object_id = azuread_group.target.object_id
+    }
+  }
+
+  # Make the target group eligible for Reports Reader through PIM: its members hold nothing until
+  # they activate it, under the role's PIM settings.
+  role_eligibilities = {
+    group-reports-reader = {
+      directory_role_key  = "reports-reader"
+      principal_object_id = azuread_group.target.object_id
+      justification       = "Example: reports on request, activated through PIM"
     }
   }
 }

@@ -23,6 +23,24 @@ variable "activated_directory_roles" {
   }
 }
 
+variable "break_glass_principal_object_ids" {
+  description = <<DESC
+Object ids of the tenant's break-glass (emergency access) accounts, or the group that holds them.
+They must keep Global Administrator as a permanent active assignment, so they work when PIM, MFA or
+conditional access does not: the plan refuses to make any of them eligible for a role through
+role_eligibilities, and warns when none of them is given Global Administrator here (ignore that if
+another stack assigns it). The conditional access module takes the same accounts.
+DESC
+
+  type    = list(string)
+  default = []
+
+  validation {
+    condition     = alltrue([for id in var.break_glass_principal_object_ids : can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", id))])
+    error_message = "Each break_glass_principal_object_ids entry must be an object id GUID."
+  }
+}
+
 variable "custom_directory_roles" {
   description = <<-DESC
     Custom Entra directory roles to create, keyed by a stable logical name. Each carries one or
@@ -160,5 +178,59 @@ variable "role_assignments" {
       for k, v in var.role_assignments : !(v.app_scope_id != null && v.directory_scope_id != null)
     ])
     error_message = "app_scope_id and directory_scope_id are mutually exclusive on a role assignment."
+  }
+}
+
+variable "role_eligibilities" {
+  description = <<-DESC
+    PIM eligible assignments, keyed by a stable logical name. Each makes one principal (a user, or
+    a role-assignable group) eligible for one role: nothing is granted until the principal
+    activates it, under the role's PIM settings (set those with
+    libre-devops/entra-pim-role-settings/msgraph). The role is referenced in exactly one of the
+    three ways role_assignments takes (directory_role_key, custom_role_key or role_id).
+    directory_scope_id defaults to the whole directory, "/". justification is recorded with the
+    request. Destroy removes the eligibility. Needs RoleEligibilitySchedule.ReadWrite.Directory
+    (or the Privileged Role Administrator role) on the applier.
+  DESC
+
+  type = map(object({
+    principal_object_id = string
+    directory_role_key  = optional(string)
+    custom_role_key     = optional(string)
+    role_id             = optional(string)
+    directory_scope_id  = optional(string, "/")
+    justification       = string
+    timeouts = optional(object({
+      create = optional(string)
+      delete = optional(string)
+      read   = optional(string)
+    }), {})
+  }))
+
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for k, v in var.role_eligibilities :
+      length([for r in [v.directory_role_key, v.custom_role_key, v.role_id] : r if r != null]) == 1
+    ])
+    error_message = "Each role_eligibilities entry must reference the role in exactly one way: directory_role_key, custom_role_key or role_id."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.role_eligibilities) : can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", v.principal_object_id))])
+    error_message = "Each role_eligibilities principal_object_id must be an object id GUID."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.role_eligibilities) : length(trimspace(v.justification)) > 0])
+    error_message = "Each role_eligibilities entry needs a justification: it is recorded with the request, for whoever reviews the role later."
+  }
+
+  validation {
+    condition = alltrue([
+      for v in values(var.role_eligibilities) : !contains([for id in var.break_glass_principal_object_ids : lower(id)], lower(v.principal_object_id))
+    ])
+    error_message = "A break-glass account is made eligible for a role. Break-glass accounts must hold Global Administrator as a permanent active assignment, never through PIM, so they work when PIM, MFA or conditional access does not. Remove them from role_eligibilities: ${join(", ", sort([for k, v in var.role_eligibilities : k if contains([for id in var.break_glass_principal_object_ids : lower(id)], lower(v.principal_object_id))]))}."
   }
 }

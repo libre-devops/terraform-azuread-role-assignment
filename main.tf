@@ -43,6 +43,28 @@ resource "azuread_directory_role_assignment" "this" {
   directory_scope_id  = each.value.directory_scope_id
 }
 
+# PIM eligible assignments, resolved to the role the same three ways as the active assignments
+# above. The provider files an adminAssign request on create and an adminRemove on destroy, which
+# Graph alone (a request cannot be deleted) does not give a Terraform resource.
+resource "azuread_directory_role_eligibility_schedule_request" "this" {
+  for_each = var.role_eligibilities
+
+  role_definition_id = (
+    each.value.role_id != null ? each.value.role_id :
+    each.value.custom_role_key != null ? azuread_custom_directory_role.this[each.value.custom_role_key].object_id :
+    azuread_directory_role.this[each.value.directory_role_key].template_id
+  )
+  principal_id       = each.value.principal_object_id
+  directory_scope_id = each.value.directory_scope_id
+  justification      = each.value.justification
+
+  timeouts {
+    create = each.value.timeouts.create
+    delete = each.value.timeouts.delete
+    read   = each.value.timeouts.read
+  }
+}
+
 # ---------------------------------------------------------------------------------------------------
 # Microsoft Graph application permission grants to existing principals (the managed-identity shape)
 # ---------------------------------------------------------------------------------------------------

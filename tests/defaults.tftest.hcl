@@ -242,3 +242,140 @@ run "warns_on_privileged_graph_grant" {
 
   expect_failures = [check.flag_privileged_graph_app_role_grants]
 }
+
+run "eligibilities_resolve_the_role" {
+  command = plan
+
+  variables {
+    role_eligibilities = {
+      e-raw = {
+        role_id             = "29232cdf-9323-42fd-ade2-1d097af3e4de"
+        principal_object_id = "44444444-4444-4444-4444-444444444444"
+        justification       = "Exchange on-call rota"
+      }
+      e-custom = {
+        custom_role_key     = "app-mgr"
+        principal_object_id = "55555555-5555-5555-5555-555555555555"
+        justification       = "Application owners"
+        directory_scope_id  = "/administrativeUnits/66666666-6666-6666-6666-666666666666"
+      }
+    }
+  }
+
+  assert {
+    condition     = azuread_directory_role_eligibility_schedule_request.this["e-raw"].role_definition_id == "29232cdf-9323-42fd-ade2-1d097af3e4de"
+    error_message = "A raw role_id should be used as the role definition."
+  }
+
+  assert {
+    condition     = azuread_directory_role_eligibility_schedule_request.this["e-raw"].directory_scope_id == "/"
+    error_message = "An eligibility should default to the whole directory."
+  }
+
+  assert {
+    condition     = azuread_directory_role_eligibility_schedule_request.this["e-custom"].directory_scope_id == "/administrativeUnits/66666666-6666-6666-6666-666666666666"
+    error_message = "A scope given should be used."
+  }
+
+  assert {
+    condition     = azuread_directory_role_eligibility_schedule_request.this["e-raw"].justification == "Exchange on-call rota"
+    error_message = "The justification should be sent with the request."
+  }
+}
+
+run "break_glass_cannot_be_made_eligible" {
+  command = plan
+
+  variables {
+    break_glass_principal_object_ids = ["77777777-7777-7777-7777-777777777777"]
+    role_eligibilities = {
+      e-bg = {
+        role_id             = "62e90394-69f5-4237-9190-012177145e10"
+        principal_object_id = "77777777-7777-7777-7777-777777777777"
+        justification       = "Should be refused"
+      }
+    }
+  }
+
+  # The break-glass accounts get no Global Administrator here either, so that warning comes too.
+  expect_failures = [var.role_eligibilities, check.break_glass_holds_global_administrator]
+}
+
+run "break_glass_match_ignores_case" {
+  command = plan
+
+  variables {
+    break_glass_principal_object_ids = ["ABCDEFAB-7777-7777-7777-777777777777"]
+    role_eligibilities = {
+      e-bg = {
+        role_id             = "62e90394-69f5-4237-9190-012177145e10"
+        principal_object_id = "abcdefab-7777-7777-7777-777777777777"
+        justification       = "Should be refused"
+      }
+    }
+  }
+
+  # The break-glass accounts get no Global Administrator here either, so that warning comes too.
+  expect_failures = [var.role_eligibilities, check.break_glass_holds_global_administrator]
+}
+
+run "eligibility_needs_a_justification" {
+  command = plan
+
+  variables {
+    role_eligibilities = {
+      e-blank = {
+        role_id             = "29232cdf-9323-42fd-ade2-1d097af3e4de"
+        principal_object_id = "44444444-4444-4444-4444-444444444444"
+        justification       = "  "
+      }
+    }
+  }
+
+  expect_failures = [var.role_eligibilities]
+}
+
+run "eligibility_names_the_role_once" {
+  command = plan
+
+  variables {
+    role_eligibilities = {
+      e-two = {
+        role_id             = "29232cdf-9323-42fd-ade2-1d097af3e4de"
+        custom_role_key     = "app-mgr"
+        principal_object_id = "44444444-4444-4444-4444-444444444444"
+        justification       = "Two references"
+      }
+    }
+  }
+
+  expect_failures = [var.role_eligibilities]
+}
+
+run "break_glass_without_global_administrator_warns" {
+  command = plan
+
+  variables {
+    break_glass_principal_object_ids = ["77777777-7777-7777-7777-777777777777"]
+  }
+
+  expect_failures = [check.break_glass_holds_global_administrator]
+}
+
+run "break_glass_with_global_administrator_is_quiet" {
+  command = plan
+
+  variables {
+    break_glass_principal_object_ids = ["77777777-7777-7777-7777-777777777777"]
+    role_assignments = {
+      bg-ga = {
+        role_id             = "62e90394-69f5-4237-9190-012177145e10"
+        principal_object_id = "77777777-7777-7777-7777-777777777777"
+      }
+    }
+  }
+
+  # The Global Administrator assignment is flagged for review, as every one is; the break-glass
+  # warning is not raised.
+  expect_failures = [check.flag_global_administrator_assignment]
+}

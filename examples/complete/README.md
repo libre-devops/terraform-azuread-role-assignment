@@ -45,10 +45,13 @@ resource "azuread_group" "target" {
 module "role_assignment" {
   source = "../../"
 
-  # Activate a benign, read-only built-in role so it can be assigned.
+  # Activate two benign, read-only built-in roles: one to assign, one to make eligible.
   activated_directory_roles = {
     dir-readers = {
       display_name = "Directory Readers"
+    }
+    reports-reader = {
+      display_name = "Reports Reader"
     }
   }
 
@@ -85,6 +88,16 @@ module "role_assignment" {
     group-application-manager = {
       custom_role_key     = "app-manager"
       principal_object_id = azuread_group.target.object_id
+    }
+  }
+
+  # Make the target group eligible for Reports Reader through PIM: its members hold nothing until
+  # they activate it, under the role's PIM settings.
+  role_eligibilities = {
+    group-reports-reader = {
+      directory_role_key  = "reports-reader"
+      principal_object_id = azuread_group.target.object_id
+      justification       = "Example: reports on request, activated through PIM"
     }
   }
 }
@@ -149,7 +162,7 @@ module "graph_grants" {
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
 | <a name="requirement_azuread"></a> [azuread](#requirement\_azuread) | >= 3.0.0, < 4.0.0 |
 | <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0.0, < 5.0.0 |
@@ -157,13 +170,13 @@ module "graph_grants" {
 ## Providers
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="provider_azuread"></a> [azuread](#provider\_azuread) | >= 3.0.0, < 4.0.0 |
 
 ## Modules
 
 | Name | Source | Version |
-|------|--------|---------|
+| ---- | ------ | ------- |
 | <a name="module_graph_grants"></a> [graph\_grants](#module\_graph\_grants) | ../../ | n/a |
 | <a name="module_rg"></a> [rg](#module\_rg) | libre-devops/rg/azurerm | ~> 4.0 |
 | <a name="module_role_assignment"></a> [role\_assignment](#module\_role\_assignment) | ../../ | n/a |
@@ -173,14 +186,14 @@ module "graph_grants" {
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azuread_group.target](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/group) | resource |
 | [azuread_client_config.current](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/data-sources/client_config) | data source |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_deployed_branch"></a> [deployed\_branch](#input\_deployed\_branch) | Git branch the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_branch. | `string` | `""` | no |
 | <a name="input_deployed_repo"></a> [deployed\_repo](#input\_deployed\_repo) | Repository URL the deployment came from. Auto-filled in CI from TF\_VAR\_deployed\_repo. | `string` | `""` | no |
 | <a name="input_loc"></a> [loc](#input\_loc) | Outfix: short Azure region code used in resource names (for example uks). | `string` | `"uks"` | no |
@@ -190,7 +203,7 @@ module "graph_grants" {
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_activated_directory_role_template_ids"></a> [activated\_directory\_role\_template\_ids](#output\_activated\_directory\_role\_template\_ids) | Template ids of the activated built-in directory roles. |
 | <a name="output_custom_directory_role_object_ids"></a> [custom\_directory\_role\_object\_ids](#output\_custom\_directory\_role\_object\_ids) | Object ids of the custom directory roles. |
 | <a name="output_role_assignment_ids"></a> [role\_assignment\_ids](#output\_role\_assignment\_ids) | Ids of the directory role assignments. |
