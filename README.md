@@ -128,6 +128,24 @@ attempt to touch Global Administrator so it is never assigned by accident.
 - [`examples/minimal`](./examples/minimal) - the smallest valid call: one custom directory role.
 - [`examples/complete`](./examples/complete) - activate built-in roles, create a custom role, assign both to a group and make the group eligible for another; plus a user-assigned managed identity granted a benign Graph application permission by name through `graph_app_role_grants`.
 
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `global_administrator_not_standing` | `azuread_directory_role_assignment` | This `role_id` is Global Administrator, held all the time. Make a user or group eligible instead with `azuread_directory_role_eligibility_schedule_request`, and give a service principal a narrower role. Ignore this for a break-glass account, which has to hold the role permanently. |
+| `role_assignment_no_escalating_graph_permission` | `azuread_app_role_assignment` | This `app_role_id` is Application.ReadWrite.All, AppRoleAssignment.ReadWrite.All, Directory.ReadWrite.All or RoleManagement.ReadWrite.Directory. Grant a narrower permission, because an app can use any of these to gain more access than it was given. Ignore this if the grant is deliberate. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
